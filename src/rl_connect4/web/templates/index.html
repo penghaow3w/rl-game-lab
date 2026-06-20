@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Connect 4 · 四子连珠</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg-primary: #0a0e27;
+    --bg-secondary: #111638;
+    --bg-card: rgba(255,255,255,0.04);
+    --border: rgba(255,255,255,0.08);
+    --text-primary: #e8eaf0;
+    --text-secondary: #8892b0;
+    --accent-red: #ff3b58;
+    --accent-red-glow: rgba(255,59,88,0.4);
+    --accent-blue: #3b82ff;
+    --accent-blue-glow: rgba(59,130,255,0.4);
+    --accent-gold: #f5a623;
+    --cell-size: 72px;
+    --board-gap: 6px;
+  }
+
+  body {
+    font-family: 'Nunito', sans-serif;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background-image:
+      radial-gradient(ellipse at 20% 50%, rgba(59,130,255,0.06) 0%, transparent 60%),
+      radial-gradient(ellipse at 80% 50%, rgba(255,59,88,0.06) 0%, transparent 60%);
+  }
+
+  .container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+    padding: 20px;
+  }
+
+  /* Header */
+  .header {
+    text-align: center;
+    margin-bottom: 4px;
+  }
+  .header h1 {
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    background: linear-gradient(135deg, #fff 0%, #8892b0 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .header p {
+    font-size: 13px;
+    color: var(--text-secondary);
+    margin-top: 2px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  /* Status */
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 15px;
+    font-weight: 600;
+    min-height: 40px;
+  }
+  .status-bar .turn-indicator {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .status-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    display: inline-block;
+    animation: pulse-dot 1.2s ease-in-out infinite;
+  }
+  .status-dot.red { background: var(--accent-red); box-shadow: 0 0 8px var(--accent-red-glow); }
+  .status-dot.blue { background: var(--accent-blue); box-shadow: 0 0 8px var(--accent-blue-glow); }
+  .status-dot.inactive { animation: none; opacity: 0.3; }
+  @keyframes pulse-dot { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+  .thinking-text::after {
+    content: '';
+    animation: dots 1.5s steps(4, end) infinite;
+  }
+  @keyframes dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } 100% { content: ''; } }
+
+  /* Board */
+  .board-wrapper {
+    position: relative;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.3);
+  }
+
+  .board {
+    display: grid;
+    grid-template-columns: repeat(7, var(--cell-size));
+    gap: var(--board-gap);
+    position: relative;
+  }
+
+  .col {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: var(--board-gap);
+    cursor: pointer;
+    position: relative;
+    padding-top: 8px;
+    border-radius: 8px;
+    transition: background 0.15s;
+  }
+  .col::before {
+    content: '';
+    position: absolute;
+    top: -4px;
+    left: -6px;
+    right: -6px;
+    bottom: -4px;
+    border-radius: 10px;
+    transition: background 0.15s;
+    z-index: 0;
+  }
+  .col:hover::before { background: rgba(255,255,255,0.05); }
+  .col.can-drop-red:hover::before { background: var(--accent-red-glow); }
+  .col.can-drop-blue:hover::before { background: var(--accent-blue-glow); }
+
+  .cell {
+    width: var(--cell-size);
+    height: var(--cell-size);
+    border-radius: 50%;
+    background: rgba(255,255,255,0.04);
+    position: relative;
+    z-index: 1;
+    transition: transform 0.1s, box-shadow 0.1s;
+  }
+
+  .cell.has-red {
+    background: radial-gradient(circle at 35% 30%, #ff6b82, var(--accent-red) 60%, #cc0033);
+    box-shadow:
+      0 2px 8px var(--accent-red-glow),
+      inset 0 -2px 4px rgba(0,0,0,0.3),
+      inset 0 2px 4px rgba(255,255,255,0.2);
+  }
+  .cell.has-blue {
+    background: radial-gradient(circle at 35% 30%, #6ba3ff, var(--accent-blue) 60%, #0055cc);
+    box-shadow:
+      0 2px 8px var(--accent-blue-glow),
+      inset 0 -2px 4px rgba(0,0,0,0.3),
+      inset 0 2px 4px rgba(255,255,255,0.2);
+  }
+  .cell.last-move {
+    animation: pop-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .cell.last-move::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.4);
+    animation: ring-pulse 1s ease-out;
+  }
+  @keyframes pop-in {
+    0% { transform: scale(0); }
+    60% { transform: scale(1.15); }
+    100% { transform: scale(1); }
+  }
+  @keyframes ring-pulse {
+    0% { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(1.2); }
+  }
+
+  /* Drop animation */
+  .cell.dropping {
+    animation: drop-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes drop-in {
+    0% { transform: translateY(calc(-1 * (var(--cell-size) + var(--board-gap)) * 6)) scale(0.6); opacity: 0.5; }
+    100% { transform: translateY(0) scale(1); opacity: 1; }
+  }
+
+  /* Column labels */
+  .col-labels {
+    display: grid;
+    grid-template-columns: repeat(7, var(--cell-size));
+    gap: var(--board-gap);
+    margin-top: 8px;
+    text-align: center;
+  }
+  .col-label {
+    font-size: 11px;
+    color: var(--text-secondary);
+    font-weight: 600;
+    user-select: none;
+  }
+
+  /* Controls */
+  .controls {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .btn {
+    font-family: 'Nunito', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    padding: 10px 24px;
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 0.5px;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, #3b82ff, #2563eb);
+    color: white;
+    box-shadow: 0 2px 12px rgba(59,130,255,0.3);
+  }
+  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 20px rgba(59,130,255,0.4); }
+  .btn-secondary {
+    background: rgba(255,255,255,0.06);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+  }
+  .btn-secondary:hover { background: rgba(255,255,255,0.1); }
+  .btn-small {
+    font-size: 12px;
+    padding: 6px 14px;
+    border-radius: 8px;
+  }
+  .btn.active-turn {
+    background: var(--accent-blue);
+    color: white;
+  }
+
+  /* Overlay */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    background: rgba(10,14,39,0.85);
+    backdrop-filter: blur(6px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.4s;
+    z-index: 10;
+  }
+  .overlay.show {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .overlay h2 {
+    font-size: 32px;
+    font-weight: 800;
+  }
+  .overlay .sub {
+    font-size: 15px;
+    color: var(--text-secondary);
+    margin-top: -8px;
+  }
+  .overlay .result-win { color: var(--accent-gold); }
+  .overlay .result-lose { color: var(--accent-red); }
+  .overlay .result-draw { color: var(--text-secondary); }
+
+  /* Start screen */
+  .start-screen {
+    position: absolute;
+    inset: 0;
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    background: rgba(10,14,39,0.92);
+    backdrop-filter: blur(8px);
+    z-index: 20;
+  }
+  .start-screen h2 {
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: 1px;
+  }
+  .start-screen .pieces-show {
+    display: flex;
+    gap: 24px;
+    margin: 8px 0;
+  }
+  .start-screen .pieces-show span {
+    font-size: 36px;
+  }
+  .start-screen .choice-group {
+    display: flex;
+    gap: 12px;
+  }
+  .start-screen .choice-group .btn {
+    min-width: 140px;
+  }
+
+  /* Confetti-like sparks for win */
+  .sparkle-container {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 11;
+  }
+  .spark {
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    animation: spark-fly 1.2s ease-out forwards;
+  }
+  @keyframes spark-fly {
+    0% { opacity: 1; transform: translate(0,0) scale(1); }
+    100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0); }
+  }
+
+  /* Responsive */
+  @media (max-width: 640px) {
+    :root {
+      --cell-size: 48px;
+      --board-gap: 4px;
+    }
+    .board-wrapper { padding: 10px; }
+    .header h1 { font-size: 22px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>Connect 4</h1>
+    <p>四子连珠 · 人机对战</p>
+  </div>
+
+  <div class="status-bar" id="statusBar">
+    <div class="turn-indicator">
+      <span class="status-dot red" id="playerDot"></span>
+      <span>你</span>
+    </div>
+    <span style="color:var(--text-secondary)">vs</span>
+    <div class="turn-indicator">
+      <span class="status-dot blue inactive" id="aiDot"></span>
+      <span>AI</span>
+    </div>
+  </div>
+
+  <div class="board-wrapper" id="boardWrapper">
+    <div class="board" id="board"></div>
+    <div class="col-labels" id="colLabels">
+      <div class="col-label">1</div><div class="col-label">2</div><div class="col-label">3</div>
+      <div class="col-label">4</div><div class="col-label">5</div><div class="col-label">6</div>
+      <div class="col-label">7</div>
+    </div>
+
+    <!-- Start Screen -->
+    <div class="start-screen" id="startScreen">
+      <h2>四子连珠</h2>
+      <div class="pieces-show"><span style="color:var(--accent-red)">●</span><span style="color:var(--text-secondary)">vs</span><span style="color:var(--accent-blue)">●</span></div>
+      <p style="color:var(--text-secondary);font-size:14px;">选择你的棋子</p>
+      <div class="choice-group">
+        <button class="btn btn-primary" onclick="startGame(true)">● 红方先手</button>
+        <button class="btn btn-secondary" onclick="startGame(false)">● 蓝方后手</button>
+      </div>
+    </div>
+
+    <!-- Result Overlay -->
+    <div class="overlay" id="overlay">
+      <h2 id="resultTitle"></h2>
+      <p class="sub" id="resultSub"></p>
+      <div class="controls">
+        <button class="btn btn-primary" onclick="startGame(true)">再来一局</button>
+        <button class="btn btn-secondary" onclick="showStartScreen()">切换先后手</button>
+      </div>
+    </div>
+
+    <div class="sparkle-container" id="sparkleContainer"></div>
+  </div>
+</div>
+
+<script>
+let gameId = null;
+let playerFirst = true;
+let isAiThinking = false;
+
+const ROWS = 6, COLS = 7;
+const boardEl = document.getElementById('board');
+const statusBar = document.getElementById('statusBar');
+const playerDot = document.getElementById('playerDot');
+const aiDot = document.getElementById('aiDot');
+const overlay = document.getElementById('overlay');
+const startScreen = document.getElementById('startScreen');
+const resultTitle = document.getElementById('resultTitle');
+const resultSub = document.getElementById('resultSub');
+const sparkleContainer = document.getElementById('sparkleContainer');
+
+// Build board grid
+function buildBoard(boardData, lastMove) {
+  boardEl.innerHTML = '';
+  for (let c = 0; c < COLS; c++) {
+    const col = document.createElement('div');
+    col.className = 'col';
+    col.dataset.col = c;
+    for (let r = 0; r < ROWS; r++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.row = r;
+      cell.dataset.col = c;
+      const val = boardData ? boardData[r][c] : 0;
+      if (val === 1) cell.classList.add('has-red');
+      else if (val === -1) cell.classList.add('has-blue');
+      if (lastMove !== null && lastMove !== undefined && c === lastMove && val !== 0) {
+        cell.classList.add('last-move');
+      }
+      col.appendChild(cell);
+    }
+    col.addEventListener('click', () => onColClick(c));
+    col.addEventListener('mouseenter', () => onColHover(c, true));
+    col.addEventListener('mouseleave', () => onColHover(c, false));
+    boardEl.appendChild(col);
+  }
+}
+
+function onColHover(col, entering) {
+  if (isAiThinking) return;
+  const cols = boardEl.querySelectorAll('.col');
+  cols.forEach((el, i) => {
+    if (entering && i === col) {
+      el.classList.add('can-drop-red', 'can-drop-blue');
+    } else {
+      el.classList.remove('can-drop-red', 'can-drop-blue');
+    }
+  });
+}
+
+function updateStatus(whoseTurn, done) {
+  if (done) {
+    playerDot.className = 'status-dot red inactive';
+    aiDot.className = 'status-dot blue inactive';
+    return;
+  }
+  if (whoseTurn === 1) {
+    playerDot.className = 'status-dot red';
+    aiDot.className = 'status-dot blue inactive';
+  } else {
+    playerDot.className = 'status-dot red inactive';
+    aiDot.className = 'status-dot blue';
+  }
+}
+
+// Drop animation: add dropping class to the target cell
+function animateDrop(boardData, col, row) {
+  const colEl = boardEl.children[col];
+  if (!colEl) return;
+  const cells = colEl.querySelectorAll('.cell');
+  const targetCell = cells[row];
+  if (targetCell) {
+    targetCell.classList.remove('dropping');
+    // Force reflow
+    void targetCell.offsetWidth;
+    targetCell.classList.add('dropping');
+  }
+}
+
+async function onColClick(col) {
+  if (isAiThinking || !gameId || overlay.classList.contains('show')) return;
+  try {
+    const res = await fetch('/api/move', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ game_id: gameId, column: col }),
+    });
+    const data = await res.json();
+    if (data.error) { console.warn(data.error); return; }
+
+    // Find where the piece landed (first non-empty cell from bottom in that column)
+    const board = data.board;
+    let dropRow = -1;
+    for (let r = 0; r < ROWS; r++) {
+      if (board[r][col] !== 0) { dropRow = r; break; }
+    }
+
+    buildBoard(board, data.last_move);
+    if (dropRow >= 0) animateDrop(board, col, dropRow);
+
+    // If AI also moved, animate its drop
+    if (data.ai_move !== null && data.ai_move !== undefined && data.ai_move !== col) {
+      const aiCol = data.ai_move;
+      let aiRow = -1;
+      for (let r = 0; r < ROWS; r++) {
+        if (board[r][aiCol] !== 0 &&
+            !(r === 0 && board[r][aiCol] !== 0 && data.last_move === aiCol)) {
+          // Find the topmost occupied cell that isn't the last move (already animated)
+          // Actually, the AI's cell is the newest one - it will be at the highest row with that value
+        }
+      }
+      // Simpler: the ai_move cell is the one matching last_move and ai_move
+      const lm = data.last_move;
+      for (let r = 0; r < ROWS; r++) {
+        if (board[r][lm] !== 0) {
+          // Check if this is the AI's piece (blue = -1)
+          if (board[r][lm] === -1) {
+            setTimeout(() => animateDrop(board, lm, r), 100);
+          } else if (board[r][lm] === 1) {
+            setTimeout(() => animateDrop(board, lm, r), 100);
+          }
+          break;
+        }
+      }
+    }
+
+    if (data.done) {
+      showResult(data.winner);
+    } else {
+      updateStatus(data.current_player, false);
+    }
+  } catch (e) {
+    console.error('Move failed:', e);
+  }
+}
+
+async function startGame(playerFirstVal) {
+  playerFirst = playerFirstVal;
+  startScreen.classList.remove('show');
+  startScreen.style.display = 'none';
+  overlay.classList.remove('show');
+  isAiThinking = false;
+
+  try {
+    const res = await fetch('/api/new-game', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ player_first: playerFirst }),
+    });
+    const data = await res.json();
+    gameId = data.game_id;
+    buildBoard(data.board, data.ai_first_move);
+
+    if (data.ai_first_move !== null) {
+      // AI moved first, animate
+      const col = data.ai_first_move;
+      for (let r = 0; r < ROWS; r++) {
+        if (data.board[r][col] !== 0) {
+          setTimeout(() => animateDrop(data.board, col, r), 200);
+          break;
+        }
+      }
+    }
+
+    updateStatus(data.current_player, data.done);
+  } catch (e) {
+    console.error('Start game failed:', e);
+  }
+}
+
+function showResult(winner) {
+  overlay.classList.add('show');
+  const isPlayerWin =
+    (winner === 1 && playerFirst) ||
+    (winner === -1 && !playerFirst);
+  const isDraw = winner === 0;
+
+  if (isDraw) {
+    resultTitle.textContent = '平局';
+    resultTitle.className = 'result-draw';
+    resultSub.textContent = '棋盘已满，势均力敌';
+  } else if (isPlayerWin) {
+    resultTitle.textContent = '你赢了！';
+    resultTitle.className = 'result-win';
+    resultSub.textContent = '恭喜击败 AI';
+    spawnSparkles();
+  } else {
+    resultTitle.textContent = 'AI 赢了';
+    resultTitle.className = 'result-lose';
+    resultSub.textContent = '再接再厉，再来一局';
+  }
+  playerDot.className = 'status-dot red inactive';
+  aiDot.className = 'status-dot blue inactive';
+}
+
+function showStartScreen() {
+  overlay.classList.remove('show');
+  startScreen.style.display = 'flex';
+}
+
+function spawnSparkles() {
+  sparkleContainer.innerHTML = '';
+  const colors = ['#f5a623', '#ff6b82', '#6ba3ff', '#ff3b58', '#3b82ff', '#fff'];
+  for (let i = 0; i < 40; i++) {
+    const spark = document.createElement('div');
+    spark.className = 'spark';
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 80 + Math.random() * 200;
+    spark.style.setProperty('--tx', Math.cos(angle) * dist + 'px');
+    spark.style.setProperty('--ty', Math.sin(angle) * dist + 'px');
+    spark.style.background = colors[Math.floor(Math.random() * colors.length)];
+    spark.style.left = (30 + Math.random() * 40) + '%';
+    spark.style.top = (30 + Math.random() * 40) + '%';
+    spark.style.animationDelay = (Math.random() * 0.4) + 's';
+    spark.style.width = (3 + Math.random() * 5) + 'px';
+    spark.style.height = spark.style.width;
+    sparkleContainer.appendChild(spark);
+  }
+  setTimeout(() => sparkleContainer.innerHTML = '', 2000);
+}
+
+// Init: show empty board
+buildBoard(null, null);
+updateStatus(1, false);
+</script>
+</body>
+</html>
